@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Крестики-нолики</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      color: #eee;
+      padding: 1rem;
+    }
+    h1 { font-size: 1.75rem; margin-bottom: 0.5rem; font-weight: 600; }
+    #status {
+      font-size: 1.1rem;
+      margin-bottom: 1.25rem;
+      min-height: 1.5em;
+      color: #a8dadc;
+    }
+    #board {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      width: min(90vw, 320px);
+      aspect-ratio: 1;
+      margin-bottom: 1.5rem;
+    }
+    .cell {
+      background: rgba(255, 255, 255, 0.08);
+      border: 2px solid rgba(168, 218, 220, 0.35);
+      border-radius: 12px;
+      font-size: clamp(2.5rem, 12vw, 4rem);
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, transform 0.1s;
+      user-select: none;
+    }
+    .cell:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.14);
+      transform: scale(1.02);
+    }
+    .cell:disabled { cursor: default; }
+    .cell.x { color: #4dabf7; }
+    .cell.o { color: #51cf66; }
+    .cell.win { background: rgba(233, 196, 106, 0.25); border-color: #e9c46a; }
+    #restart {
+      padding: 0.65rem 1.5rem;
+      font-size: 1rem;
+      border: none;
+      border-radius: 8px;
+      background: #e9c46a;
+      color: #1a1a2e;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+    #restart:hover { background: #f4d35e; transform: scale(1.03); }
+    #scores {
+      margin-top: 1.25rem;
+      font-size: 0.95rem;
+      color: rgba(255, 255, 255, 0.7);
+      display: flex;
+      gap: 1.5rem;
+    }
+    #scores span { display: flex; align-items: center; gap: 0.35rem; }
+    #scores .x-label { color: #4dabf7; }
+    #scores .o-label { color: #51cf66; }
+  </style>
+</head>
+<body>
+  <h1>Крестики-нолики</h1>
+  <p id="status">Ход: <strong>X</strong></p>
+  <div id="board" role="grid" aria-label="Игровое поле"></div>
+  <button type="button" id="restart">Новая игра</button>
+  <div id="scores">
+    <span class="x-label">X: <strong id="score-x">0</strong></span>
+    <span>Ничья: <strong id="score-draw">0</strong></span>
+    <span class="o-label">O: <strong id="score-o">0</strong></span>
+  </div>
+
+  <script>
+    const WIN_LINES = [
+      [0, 1, 2], [3, 4, 5], [6, 7, 8],
+      [0, 3, 6], [1, 4, 7], [2, 5, 8],
+      [0, 4, 8], [2, 4, 6],
+    ];
+
+    let board = Array(9).fill(null);
+    let currentPlayer = 'X';
+    let gameOver = false;
+    let scores = { X: 0, O: 0, draw: 0 };
+
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const restartBtn = document.getElementById('restart');
+    const scoreXEl = document.getElementById('score-x');
+    const scoreOEl = document.getElementById('score-o');
+    const scoreDrawEl = document.getElementById('score-draw');
+
+    function createBoard() {
+      boardEl.innerHTML = '';
+      for (let i = 0; i < 9; i++) {
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = 'cell';
+        cell.dataset.index = i;
+        cell.setAttribute('aria-label', `Клетка ${i + 1}`);
+        cell.addEventListener('click', () => handleMove(i));
+        boardEl.appendChild(cell);
+      }
+    }
+
+    function getWinner() {
+      for (const [a, b, c] of WIN_LINES) {
+        if (board[a] && board[a] === board[b] && board[a] === board[c]) {
+          return { player: board[a], line: [a, b, c] };
+        }
+      }
+      return null;
+    }
+
+    function isDraw() {
+      return board.every((cell) => cell !== null);
+    }
+
+    function updateCells() {
+      const cells = boardEl.querySelectorAll('.cell');
+      cells.forEach((cell, i) => {
+        const value = board[i];
+        cell.textContent = value || '';
+        cell.className = 'cell' + (value ? ` ${value.toLowerCase()}` : '');
+        cell.disabled = gameOver || value !== null;
+      });
+    }
+
+    function highlightWin(line) {
+      line.forEach((i) => {
+        boardEl.children[i].classList.add('win');
+      });
+    }
+
+    function setStatus(text) {
+      statusEl.innerHTML = text;
+    }
+
+    function handleMove(index) {
+      if (gameOver || board[index] !== null) return;
+
+      board[index] = currentPlayer;
+      const win = getWinner();
+
+      if (win) {
+        gameOver = true;
+        highlightWin(win.line);
+        scores[win.player]++;
+        updateScoreDisplay();
+        setStatus(`Победил <strong>${win.player}</strong>!`);
+      } else if (isDraw()) {
+        gameOver = true;
+        scores.draw++;
+        updateScoreDisplay();
+        setStatus('Ничья!');
+      } else {
+        currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+        setStatus(`Ход: <strong>${currentPlayer}</strong>`);
+      }
+
+      updateCells();
+    }
+
+    function updateScoreDisplay() {
+      scoreXEl.textContent = scores.X;
+      scoreOEl.textContent = scores.O;
+      scoreDrawEl.textContent = scores.draw;
+    }
+
+    function resetGame() {
+      board = Array(9).fill(null);
+      currentPlayer = 'X';
+      gameOver = false;
+      setStatus('Ход: <strong>X</strong>');
+      updateCells();
+    }
+
+    restartBtn.addEventListener('click', resetGame);
+
+    createBoard();
+    updateCells();
+  </script>
+</body>
+</html>
